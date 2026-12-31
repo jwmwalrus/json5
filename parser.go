@@ -1,15 +1,15 @@
 package json5
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
 )
 
-// Deprecated: Use [Unmarshal] (lowercase 'm') or [Decode] for an encoding/json-compatible API.
-func UnMarshal(json5 string) (any, error) {
-	allTokens := Tokenize(json5)
+func parseJSON5(json5 []byte) (any, error) {
+	allTokens := Tokenize(string(json5))
 
 	// Filter out comment tokens in-place to avoid a second slice allocation.
 	n := 0
@@ -24,30 +24,30 @@ func UnMarshal(json5 string) (any, error) {
 	tokenLen := len(tokens)
 
 	if tokenLen == 0 {
-		return nil, fmt.Errorf("unexpected end of input")
+		return nil, errors.New("unexpected end of input")
 	}
 
 	i := 1 // start from the second token (skip the first one we already checked)
 	var (
-		result any
-		err    error
+		v   any
+		err error
 	)
 
 	switch tokens[0].Type {
 	case TOKEN_LBRACE:
-		result, err = parseObject(tokens, &i, tokenLen)
+		v, err = parseObject(tokens, &i, tokenLen)
 	case TOKEN_LBRACKET:
-		result, err = parseArray(tokens, &i, tokenLen)
+		v, err = parseArray(tokens, &i, tokenLen)
 	case TOKEN_STRING:
-		result = tokens[0].Value
+		v = tokens[0].Value
 	case TOKEN_NUMBER:
-		result, err = parseNumber(tokens[0].Value)
+		v, err = parseNumber(tokens[0].Value)
 	case TOKEN_TRUE:
-		result = true
+		v = true
 	case TOKEN_FALSE:
-		result = false
+		v = false
 	case TOKEN_NULL:
-		result = nil
+		v = nil
 	default:
 		return nil, fmt.Errorf("expected '{', '[', number, null or boolean but found '%s'", tokens[0].Value)
 	}
@@ -59,13 +59,7 @@ func UnMarshal(json5 string) (any, error) {
 		return nil, fmt.Errorf("unexpected trailing token: '%s'", tokens[i].Value)
 	}
 
-	return result, nil
-}
-
-// Unmarshal parses JSON5 text and returns the value as a generic any.
-// For an encoding/json-compatible API that decodes into a typed Go value, use [Decode].
-func Unmarshal(json5 string) (any, error) {
-	return UnMarshal(json5)
+	return v, nil
 }
 
 // parseObject parses the tokens as a JSON5 object and returns a map[string]interface{}
@@ -106,7 +100,7 @@ func parseObject(tokens []Token, i *int, tokenLen int) (map[string]any, error) {
 
 		// After the value, we should either find a comma or a closing brace
 		if *i >= tokenLen {
-			return nil, fmt.Errorf("unexpected end of input: expected ',' or '}'")
+			return nil, errors.New("unexpected end of input: expected ',' or '}'")
 		}
 		if tokens[*i].Type == TOKEN_COMMA {
 			*i++ // Move past the comma
@@ -160,7 +154,7 @@ func parseArray(tokens []Token, i *int, tokenLen int) ([]any, error) {
 
 		// After the value, we should either find a comma or a closing bracket
 		if *i >= tokenLen {
-			return nil, fmt.Errorf("unexpected end of input: expected ',' or ']'")
+			return nil, errors.New("unexpected end of input: expected ',' or ']'")
 		}
 		if tokens[*i].Type == TOKEN_COMMA {
 			*i++ // Move past the comma
@@ -178,7 +172,7 @@ func parseArray(tokens []Token, i *int, tokenLen int) ([]any, error) {
 // parseValue parses a value (string, number, boolean, null, object, or array)
 func parseValue(tokens []Token, i *int, tokenLen int) (any, error) {
 	if *i >= tokenLen {
-		return nil, fmt.Errorf("unexpected end of input")
+		return nil, errors.New("unexpected end of input")
 	}
 
 	switch tokens[*i].Type {

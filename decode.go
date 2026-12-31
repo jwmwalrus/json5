@@ -2,9 +2,22 @@ package json5
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"reflect"
 )
+
+// A Decoder reads and decodes JSON5 values from an input stream.
+type Decoder struct {
+	r   io.Reader
+	buf []byte
+	err error
+}
+
+func NewDecoder(r io.Reader) *Decoder {
+	return &Decoder{r: r}
+}
 
 // Decode parses JSON5 data and stores the result in the value pointed to by v.
 // Its signature mirrors encoding/json.Unmarshal: it accepts []byte input and
@@ -18,13 +31,22 @@ import (
 //   - *struct — decoded via encoding/json round-trip (JSON5 → generic tree → JSON → struct)
 //
 // For struct targets, standard `json` struct tags are honoured via encoding/json.
-func Decode(data []byte, v any) error {
-	rv := reflect.ValueOf(v)
-	if rv.Kind() != reflect.Pointer || rv.IsNil() {
-		return fmt.Errorf("json5: Decode requires a non-nil pointer")
+func (dec *Decoder) Decode(v any) error {
+	if dec.err != nil {
+		return dec.err
 	}
 
-	parsed, err := Unmarshal(string(data))
+	err := dec.readValue()
+	if err != nil {
+		return err
+	}
+
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
+		return errors.New("json5: Decode requires a non-nil pointer")
+	}
+
+	parsed, err := parseJSON5(dec.buf)
 	if err != nil {
 		return err
 	}
@@ -105,74 +127,7 @@ func Decode(data []byte, v any) error {
 	return nil
 }
 
-// Encode returns the JSON5 encoding of v as []byte.
-// Its signature mirrors encoding/json.Marshal.
-//
-// Encode currently supports the same value types as [Marshal]:
-// nil, bool, numeric types, string, []any, and map[string]any.
-func Encode(v any) ([]byte, error) {
-	s, err := Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	return []byte(s), nil
-}
-
-// EncodeIndent returns the indented JSON5 encoding of v as []byte.
-// Its signature mirrors encoding/json.MarshalIndent.
-//
-// The prefix string is prepended to each line of output (for encoding/json
-// compatibility); indent is the string used for each level of indentation.
-func EncodeIndent(v any, prefix, indent string) ([]byte, error) {
-	s, err := MarshalIndent(v, indent)
-	if err != nil {
-		return nil, err
-	}
-	if prefix != "" {
-		// Apply prefix to each line after the first, matching encoding/json behaviour.
-		lines := splitLines(s)
-		for i := 1; i < len(lines); i++ {
-			lines[i] = prefix + lines[i]
-		}
-		s = joinLines(lines)
-	}
-	return []byte(s), nil
-}
-
-// Valid reports whether data is valid JSON5.
-func Valid(data []byte) bool {
-	_, err := Unmarshal(string(data))
-	return err == nil
-}
-
-// splitLines splits s on newline boundaries, keeping the newlines at the end of each segment.
-func splitLines(s string) []string {
-	var lines []string
-	for {
-		i := 0
-		for i < len(s) && s[i] != '\n' {
-			i++
-		}
-		if i < len(s) {
-			lines = append(lines, s[:i+1])
-			s = s[i+1:]
-		} else {
-			lines = append(lines, s)
-			break
-		}
-	}
-	return lines
-}
-
-// joinLines concatenates the line segments back into a single string.
-func joinLines(lines []string) string {
-	n := 0
-	for _, l := range lines {
-		n += len(l)
-	}
-	buf := make([]byte, 0, n)
-	for _, l := range lines {
-		buf = append(buf, l...)
-	}
-	return string(buf)
+func (dec *Decoder) readValue() (err error) {
+	dec.buf, err = io.ReadAll(dec.r)
+	return
 }

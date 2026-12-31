@@ -1,6 +1,7 @@
 package json5
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -169,7 +170,7 @@ func processEscapeSequences(input string) (string, error) {
 				if peekPos < length {
 					peekCh, _ := utf8.DecodeRuneInString(input[peekPos:])
 					if isDigit(peekCh) {
-						return "", fmt.Errorf("invalid escape sequence: \\0 followed by digit")
+						return "", errors.New("invalid escape sequence: \\0 followed by digit")
 					}
 				}
 				result.WriteByte(0)
@@ -235,7 +236,7 @@ func parseUnicodeEscape(runes []rune, pos int) (rune, int, error) {
 			i++
 		}
 		if i >= len(runes) {
-			return 0, 0, fmt.Errorf("invalid Unicode escape: incomplete \\u or \\U sequence")
+			return 0, 0, errors.New("invalid Unicode escape: incomplete \\u or \\U sequence")
 		}
 		hex := string(runes[start:i])
 		if strings.HasPrefix(hex, "0x") {
@@ -268,7 +269,7 @@ func parseUnicodeEscape(runes []rune, pos int) (rune, int, error) {
 		return rune(codePoint), i + 9, nil
 	}
 
-	return 0, 0, fmt.Errorf("invalid Unicode escape")
+	return 0, 0, errors.New("invalid Unicode escape")
 }
 
 // consumeExponent advances past an optional exponent part (e/E followed by optional sign and digits).

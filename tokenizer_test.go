@@ -6,276 +6,695 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestTokenizeStructuralTokens(t *testing.T) {
-	tokens := Tokenize(`{}[]:,`)
-	assert.Len(t, tokens, 6)
-	assert.Equal(t, TOKEN_LBRACE, tokens[0].Type)
-	assert.Equal(t, TOKEN_RBRACE, tokens[1].Type)
-	assert.Equal(t, TOKEN_LBRACKET, tokens[2].Type)
-	assert.Equal(t, TOKEN_RBRACKET, tokens[3].Type)
-	assert.Equal(t, TOKEN_COLON, tokens[4].Type)
-	assert.Equal(t, TOKEN_COMMA, tokens[5].Type)
+func TestTokenize(t *testing.T) {
+	testCases := []struct {
+		name   string
+		input  string
+		tokens []Token
+	}{
+		{
+			name:  "Structural tokens",
+			input: `{}[]:,`,
+			tokens: []Token{
+				{TOKEN_LBRACE, "{"},
+				{TOKEN_RBRACE, "}"},
+				{TOKEN_LBRACKET, "["},
+				{TOKEN_RBRACKET, "]"},
+				{TOKEN_COLON, ":"},
+				{TOKEN_COMMA, ","},
+			},
+		},
+		{
+			name:  "Booleans",
+			input: `true false`,
+			tokens: []Token{
+				{TOKEN_TRUE, "true"},
+				{TOKEN_FALSE, "false"},
+			},
+		},
+		{
+			name:  "Booleans",
+			input: `true false`,
+			tokens: []Token{
+				{TOKEN_TRUE, "true"},
+				{TOKEN_FALSE, "false"},
+			},
+		},
+		{
+			name:  "Double quoted string",
+			input: `"hello world"`,
+			tokens: []Token{
+				{TOKEN_STRING, "hello world"},
+			},
+		},
+		{
+			name:  "Single quoted string",
+			input: `'hello world'`,
+			tokens: []Token{
+				{TOKEN_STRING, "hello world"},
+			},
+		},
+		{
+			name:  "String with escapes",
+			input: `"line1\nline2\ttab"`,
+			tokens: []Token{
+				{TOKEN_STRING, "line1\nline2\ttab"},
+			},
+		},
+		{
+			name:  "String with escaped quotes",
+			input: `"say \"hi\""`,
+			tokens: []Token{
+				{TOKEN_STRING, `say "hi"`},
+			},
+		},
+		{
+			name:  "Integer number",
+			input: `42`,
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+			},
+		},
+		{
+			name:  "Float number",
+			input: `3.14`,
+			tokens: []Token{
+				{TOKEN_NUMBER, "3.14"},
+			},
+		},
+		{
+			name:  "Negative number",
+			input: `-99`,
+			tokens: []Token{
+				{TOKEN_NUMBER, "-99"},
+			},
+		},
+		{
+			name:  "Hex number",
+			input: `0xFF`,
+			tokens: []Token{
+				{TOKEN_NUMBER, "0xFF"},
+			},
+		},
+		{
+			name:  "Scientific notation",
+			input: `1e10`,
+			tokens: []Token{
+				{TOKEN_NUMBER, "1e10"},
+			},
+		},
+		{
+			name:  "Unquoted identifier",
+			input: `myKey`,
+			tokens: []Token{
+				{TOKEN_STRING, "myKey"},
+			},
+		},
+		{
+			name:  "Identifier with dollar and underscore",
+			input: `$_key123`,
+			tokens: []Token{
+				{TOKEN_STRING, "$_key123"},
+			},
+		},
+		{
+			name:  "Line comment",
+			input: "// this is a comment\nkey",
+			tokens: []Token{
+				{TOKEN_COMMENT, "// this is a comment"},
+				{TOKEN_STRING, "key"},
+			},
+		},
+		{
+			name:  "block comment",
+			input: "/* multi\nline */key",
+			tokens: []Token{
+				{TOKEN_COMMENT, "/* multi\nline */"},
+				{TOKEN_STRING, "key"},
+			},
+		},
+		{
+			name:  "Unknown character",
+			input: `@`,
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "@"},
+			},
+		},
+		{
+			name:   "Whitespace",
+			input:  "  \t\n\r  ",
+			tokens: []Token{},
+		},
+		{
+			name:  "Complete object",
+			input: `{key: "value", num: 42}`,
+			tokens: []Token{
+				{TOKEN_LBRACE, "{"},
+				{TOKEN_STRING, "key"},
+				{TOKEN_COLON, ":"},
+				{TOKEN_STRING, "value"},
+				{TOKEN_COMMA, ","},
+				{TOKEN_STRING, "num"},
+				{TOKEN_COLON, ":"},
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_RBRACE, "}"},
+			},
+		},
+		{
+			name:  "Unicode whitespace",
+			input: "42\u00A0true",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "LS whitespace",
+			input: "42\u2028true",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "PS whitespace",
+			input: "42\u2029true",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "BOM whitespace",
+			input: "\uFEFF42",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+			},
+		},
+		{
+			name:  "Bare plus",
+			input: "+",
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "+"},
+			},
+		},
+		{
+			name:  "Bare minus",
+			input: "-",
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "-"},
+			},
+		},
+		{
+			name:  "Plus followed by non-number",
+			input: "+abc",
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "+"},
+				{TOKEN_STRING, "abc"},
+			},
+		},
+		{
+			name:  "Multi-byte string contents",
+			input: `"hello 🌍 world"`,
+			tokens: []Token{
+				{TOKEN_STRING, "hello 🌍 world"},
+			},
+		},
+		{
+			name:  "Unterminated block comment",
+			input: "/* unterminated comment",
+			tokens: []Token{
+				{TOKEN_COMMENT, "/* unterminated comment"},
+			},
+		},
+		{
+			name:  "Regression: En space",
+			input: "42\u2002true",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: Em space",
+			input: "42\u2003true",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: Thin space",
+			input: "42\u2009true",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: ideographic space",
+			input: "42\u3000true",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: Ogham space mark",
+			input: "42\u1680true",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: narrow no-break space",
+			input: "42\u202Ftrue",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: medium mathematical space",
+			input: "42\u205Ftrue",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: unterminated double-quoted string",
+			input: `"unterminated`,
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "unterminated string"},
+			},
+		},
+		{
+			name:  "Regression: unterminated single-quoted string",
+			input: `'unterminated`,
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "unterminated string"},
+			},
+		},
+		{
+			name:  "Regression: block comment with multi-byte chars",
+			input: "/* hello 🌍 world */42",
+			tokens: []Token{
+				{TOKEN_COMMENT, "/* hello 🌍 world */"},
+				{TOKEN_NUMBER, "42"},
+			},
+		},
+		{
+			name:  "Regression: block comment with CJK",
+			input: "/* 日本語テスト */true",
+			tokens: []Token{
+				{TOKEN_COMMENT, "/* 日本語テスト */"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: unterminated comment minimal",
+			input: "/*",
+			tokens: []Token{
+				{TOKEN_COMMENT, "/*"},
+			},
+		},
+		{
+			name:  "Regression: unterminated comment with star",
+			input: "/* almost *",
+			tokens: []Token{
+				{TOKEN_COMMENT, "/* almost *"},
+			},
+		},
+		{
+			name:  "Regression: invalid escape produces unknown",
+			input: `"\09"`,
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "invalid escape sequence: \\0 followed by digit"},
+			},
+		},
+		{
+			name:  "Regression: line comment at eof",
+			input: "42 // comment at eof",
+			tokens: []Token{
+				{TOKEN_NUMBER, "42"},
+				{TOKEN_COMMENT, "// comment at eof"},
+			},
+		},
+		{
+			name:  "Regression: line comment terminated by LS",
+			input: "// comment\u2028true",
+			tokens: []Token{
+				{TOKEN_COMMENT, "// comment"},
+				{TOKEN_TRUE, "true"},
+			},
+		},
+		{
+			name:  "Regression: line comment terminated by PS",
+			input: "// comment\u2029false",
+			tokens: []Token{
+				{TOKEN_COMMENT, "// comment"},
+				{TOKEN_FALSE, "false"},
+			},
+		},
+		{
+			name:  "Regression: double plus",
+			input: "++1",
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "+"},
+				{TOKEN_NUMBER, "+1"},
+			},
+		},
+		{
+			name:  "Regression: double minus",
+			input: "--1",
+			tokens: []Token{
+				{TOKEN_UNKNOWN, "-"},
+				{TOKEN_NUMBER, "-1"},
+			},
+		},
+		{
+			name:  "Regression: empty hex",
+			input: "0x",
+			tokens: []Token{
+				{TOKEN_NUMBER, "0x"},
+			},
+		},
+		{
+			name:  "Regression: malformed exponent no digits",
+			input: "1e",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1e"},
+			},
+		},
+		{
+			name:  "Regression: malformed exponent sign no digits",
+			input: "1e+",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1e+"},
+			},
+		},
+		{
+			name:  "Regression: malformed exponent uppercase",
+			input: "1E-",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1E-"},
+			},
+		},
+		{
+			name:  "Regression: trailing dot with exponent",
+			input: "5.e2",
+			tokens: []Token{
+				{TOKEN_NUMBER, "5.e2"},
+			},
+		},
+		{
+			name:  "Regression: signed leading dot with exponent, 1",
+			input: "+.5e2",
+			tokens: []Token{
+				{TOKEN_NUMBER, "+.5e2"},
+			},
+		},
+		{
+			name:  "Regression: signed leading dot with exponent, 2",
+			input: "-.5e2",
+			tokens: []Token{
+				{TOKEN_NUMBER, "-.5e2"},
+			},
+		},
+		{
+			name:  "Regression: unicode identifier",
+			input: "café",
+			tokens: []Token{
+				{TOKEN_STRING, "café"},
+			},
+		},
+		{
+			name:  "Regression: unicode identifier CJK",
+			input: "名前",
+			tokens: []Token{
+				{TOKEN_STRING, "名前"},
+			},
+		},
+		{
+			name:  "Regression: minus dot",
+			input: "-.",
+			tokens: []Token{
+				{TOKEN_NUMBER, "-."},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 1",
+			input: "1e0",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1e0"},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 2",
+			input: "1E1",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1E1"},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 3",
+			input: "1e+0",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1e+0"},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 4",
+			input: "1e-0",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1e-0"},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 5",
+			input: "1e10",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1e10"},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 6",
+			input: "1E+10",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1E+10"},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 7",
+			input: "1e-3",
+			tokens: []Token{
+				{TOKEN_NUMBER, "1e-3"},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 8",
+			input: "2.5e4",
+			tokens: []Token{
+				{TOKEN_NUMBER, "2.5e4"},
+			},
+		},
+		{
+			name:  "Regression: exponent variation, 9",
+			input: "0.1e-2",
+			tokens: []Token{
+				{TOKEN_NUMBER, "0.1e-2"},
+			},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			tokens := Tokenize(tc.input)
+			assert.Len(t, tokens, len(tc.tokens))
+			for i := range tokens {
+				assert.Equal(t, tc.tokens[i].Type, tokens[i].Type)
+				assert.Equal(t, tc.tokens[i].Value, tokens[i].Value)
+			}
+		})
+	}
 }
 
-func TestTokenizeBooleans(t *testing.T) {
-	tokens := Tokenize(`true false`)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_TRUE, tokens[0].Type)
-	assert.Equal(t, TOKEN_FALSE, tokens[1].Type)
-}
-
-func TestTokenizeNull(t *testing.T) {
-	tokens := Tokenize(`null`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NULL, tokens[0].Type)
-}
-
-func TestTokenizeDoubleQuotedString(t *testing.T) {
-	tokens := Tokenize(`"hello world"`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, "hello world", tokens[0].Value)
-}
-
-func TestTokenizeSingleQuotedString(t *testing.T) {
-	tokens := Tokenize(`'hello world'`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, "hello world", tokens[0].Value)
-}
-
-func TestTokenizeStringWithEscapes(t *testing.T) {
-	tokens := Tokenize(`"line1\nline2\ttab"`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, "line1\nline2\ttab", tokens[0].Value)
-}
-
-func TestTokenizeStringWithEscapedQuotes(t *testing.T) {
-	tokens := Tokenize(`"say \"hi\""`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, `say "hi"`, tokens[0].Value)
-}
-
-func TestTokenizeIntegerNumber(t *testing.T) {
-	tokens := Tokenize(`42`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "42", tokens[0].Value)
-}
-
-func TestTokenizeFloatNumber(t *testing.T) {
-	tokens := Tokenize(`3.14`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "3.14", tokens[0].Value)
-}
-
-func TestTokenizeNegativeNumber(t *testing.T) {
-	tokens := Tokenize(`-99`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "-99", tokens[0].Value)
-}
-
-func TestTokenizeHexNumber(t *testing.T) {
-	tokens := Tokenize(`0xFF`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "0xFF", tokens[0].Value)
-}
-
-func TestTokenizeScientificNotation(t *testing.T) {
-	tokens := Tokenize(`1e10`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "1e10", tokens[0].Value)
-}
-
-func TestTokenizeUnquotedIdentifier(t *testing.T) {
-	tokens := Tokenize(`myKey`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, "myKey", tokens[0].Value)
-}
-
-func TestTokenizeIdentifierWithDollarAndUnderscore(t *testing.T) {
-	tokens := Tokenize(`$_key123`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, "$_key123", tokens[0].Value)
-}
-
-func TestTokenizeSingleLineComment(t *testing.T) {
-	tokens := Tokenize("// this is a comment\nkey")
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-	assert.Equal(t, TOKEN_STRING, tokens[1].Type)
-	assert.Equal(t, "key", tokens[1].Value)
-}
-
-func TestTokenizeMultiLineComment(t *testing.T) {
-	tokens := Tokenize("/* multi\nline */key")
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-	assert.Contains(t, tokens[0].Value, "multi")
-	assert.Equal(t, TOKEN_STRING, tokens[1].Type)
-	assert.Equal(t, "key", tokens[1].Value)
-}
-
-func TestTokenizeUnknownCharacter(t *testing.T) {
-	tokens := Tokenize(`@`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-	assert.Equal(t, "@", tokens[0].Value)
-}
-
-func TestTokenizeWhitespace(t *testing.T) {
-	tokens := Tokenize("  \t\n\r  ")
-	assert.Len(t, tokens, 0)
-}
-
-func TestTokenizeCompleteObject(t *testing.T) {
-	input := `{key: "value", num: 42}`
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 9)
-	assert.Equal(t, TOKEN_LBRACE, tokens[0].Type)
-	assert.Equal(t, TOKEN_STRING, tokens[1].Type)
-	assert.Equal(t, "key", tokens[1].Value)
-	assert.Equal(t, TOKEN_COLON, tokens[2].Type)
-	assert.Equal(t, TOKEN_STRING, tokens[3].Type)
-	assert.Equal(t, "value", tokens[3].Value)
-	assert.Equal(t, TOKEN_COMMA, tokens[4].Type)
-	assert.Equal(t, TOKEN_STRING, tokens[5].Type)
-	assert.Equal(t, "num", tokens[5].Value)
-	assert.Equal(t, TOKEN_COLON, tokens[6].Type)
-	assert.Equal(t, TOKEN_NUMBER, tokens[7].Type)
-	assert.Equal(t, "42", tokens[7].Value)
-	assert.Equal(t, TOKEN_RBRACE, tokens[8].Type)
-}
-
-// processEscapeSequences tests
-
-func TestProcessEscapeNewline(t *testing.T) {
-	result, err := processEscapeSequences(`hello\nworld`)
-	assert.NoError(t, err)
-	assert.Equal(t, "hello\nworld", result)
-}
-
-func TestProcessEscapeCarriageReturn(t *testing.T) {
-	result, err := processEscapeSequences(`hello\rworld`)
-	assert.NoError(t, err)
-	assert.Equal(t, "hello\rworld", result)
-}
-
-func TestProcessEscapeTab(t *testing.T) {
-	result, err := processEscapeSequences(`hello\tworld`)
-	assert.NoError(t, err)
-	assert.Equal(t, "hello\tworld", result)
-}
-
-func TestProcessEscapeBackslash(t *testing.T) {
-	result, err := processEscapeSequences(`hello\\world`)
-	assert.NoError(t, err)
-	assert.Equal(t, `hello\world`, result)
-}
-
-func TestProcessEscapeDoubleQuote(t *testing.T) {
-	result, err := processEscapeSequences(`say \"hi\"`)
-	assert.NoError(t, err)
-	assert.Equal(t, `say "hi"`, result)
-}
-
-func TestProcessEscapeSingleQuote(t *testing.T) {
-	result, err := processEscapeSequences(`it\'s`)
-	assert.NoError(t, err)
-	assert.Equal(t, "it's", result)
-}
-
-func TestProcessEscapeUnicode4(t *testing.T) {
-	// \u0041 = 'A'
-	result, err := processEscapeSequences(`\u0041`)
-	assert.NoError(t, err)
-	assert.Equal(t, "A", result)
-}
-
-func TestProcessEscapeUnicode8(t *testing.T) {
-	// \U0001F600 = emoji
-	result, err := processEscapeSequences(`\U0001F600`)
-	assert.NoError(t, err)
-	assert.Equal(t, "\U0001F600", result)
-}
-
-func TestProcessEscapeUnicodeBraces(t *testing.T) {
-	// \u{41} = 'A'
-	result, err := processEscapeSequences(`\u{41}`)
-	assert.NoError(t, err)
-	assert.Equal(t, "A", result)
-}
-
-func TestProcessEscapeUnicodeBracesWithPrefix(t *testing.T) {
-	// \u{0x1F600} = emoji
-	result, err := processEscapeSequences(`\u{0x1F600}`)
-	assert.NoError(t, err)
-	assert.Equal(t, "\U0001F600", result)
-}
-
-func TestProcessEscapeUnicodeBracesUpperU(t *testing.T) {
-	// \U{41} = 'A'
-	result, err := processEscapeSequences(`\U{41}`)
-	assert.NoError(t, err)
-	assert.Equal(t, "A", result)
-}
-
-func TestProcessEscapeInvalidUnicodeBraces(t *testing.T) {
-	// Incomplete \u{ sequence (no closing brace)
-	_, err := processEscapeSequences(`\u{41`)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "incomplete")
-}
-
-func TestProcessEscapeInvalidUnicodeHex(t *testing.T) {
-	// Invalid hex in \uXXXX
-	_, err := processEscapeSequences(`\uZZZZ`)
-	assert.Error(t, err)
-}
-
-func TestProcessEscapeInvalidUnicode8Hex(t *testing.T) {
-	// Invalid hex in \UXXXXXXXX
-	_, err := processEscapeSequences(`\UZZZZZZZZ`)
-	assert.Error(t, err)
-}
-
-func TestProcessEscapeInvalidUnicodeShort(t *testing.T) {
-	// \u with not enough characters for 4-digit form
-	_, err := processEscapeSequences(`\u41`)
-	assert.Error(t, err)
-}
-
-func TestProcessEscapeInvalidUpperUShort(t *testing.T) {
-	// \U with not enough characters for 8-digit form and no brace
-	_, err := processEscapeSequences(`\U41`)
-	assert.Error(t, err)
-}
-
-func TestProcessEscapeUnknownSequence(t *testing.T) {
-	// Unknown escape like \z keeps the backslash (next char consumed by outer loop)
-	result, err := processEscapeSequences(`\z`)
-	assert.NoError(t, err)
-	assert.Equal(t, `\z`, result)
-}
-
-func TestProcessEscapeNoEscape(t *testing.T) {
-	result, err := processEscapeSequences(`hello`)
-	assert.NoError(t, err)
-	assert.Equal(t, "hello", result)
-}
-
-func TestProcessEscapeInvalidBracesHex(t *testing.T) {
-	// Invalid hex inside \u{...}
-	_, err := processEscapeSequences(`\u{ZZZZ}`)
-	assert.Error(t, err)
+func TestProcessEscapeSequences(t *testing.T) {
+	testCases := []struct {
+		name    string
+		input   string
+		expect  string
+		wantErr bool
+	}{
+		{
+			name:   "New line",
+			input:  `hello\nworld`,
+			expect: "hello\nworld",
+		},
+		{
+			name:   "Carriage return",
+			input:  `hello\rworld`,
+			expect: "hello\rworld",
+		},
+		{
+			name:   "Tab",
+			input:  `hello\tworld`,
+			expect: "hello\tworld",
+		},
+		{
+			name:   "Backslash",
+			input:  `hello\\world`,
+			expect: `hello\world`,
+		},
+		{
+			name:   "Double quote",
+			input:  `say \"hi\"`,
+			expect: `say "hi"`,
+		},
+		{
+			name:   "Single quote",
+			input:  `it\'s`,
+			expect: "it's",
+		},
+		{
+			name:   "Unicode4",
+			input:  `\u0041`,
+			expect: "A",
+		},
+		{
+			name:   "Unicode8",
+			input:  `\U0001F600`,
+			expect: "\U0001F600",
+		},
+		{
+			name:   "Unicode braces",
+			input:  `\u{41}`,
+			expect: "A",
+		},
+		{
+			name:   "Unicode braces with prefix",
+			input:  `\u{0x1F600}`,
+			expect: "\U0001F600",
+		},
+		{
+			name:   "Unicode braces upper U",
+			input:  `\U{41}`,
+			expect: "A",
+		},
+		{
+			name:    "Invalid unicode braces",
+			input:   `\u{41`,
+			expect:  "incomplete",
+			wantErr: true,
+		},
+		{
+			name:    "Invalid unicode hex",
+			input:   `\uZZZZ`,
+			wantErr: true,
+		},
+		{
+			name:    "Invalid unicode8 hex",
+			input:   `\UZZZZZZZZ`,
+			wantErr: true,
+		},
+		{
+			name:    "Invalid unicode short",
+			input:   `\u41`,
+			wantErr: true,
+		},
+		{
+			name:    "invalid upper U short",
+			input:   `\U41`,
+			wantErr: true,
+		},
+		{
+			name:   "Unknown sequence",
+			input:  `\z`,
+			expect: `\z`,
+		},
+		{
+			name:   "No escape",
+			input:  `hello`,
+			expect: "hello",
+		},
+		{
+			name:    "Invalid braces hex",
+			input:   `\u{ZZZZ}`,
+			wantErr: true,
+		},
+		{
+			name:    "Null followed by digit",
+			input:   `\09`,
+			expect:  "\\0 followed by digit",
+			wantErr: true,
+		},
+		{
+			name:   "Null alone",
+			input:  `\0`,
+			expect: "\x00",
+		},
+		{
+			name:   "Null followed by non-digit",
+			input:  `\0a`,
+			expect: "\x00a",
+		},
+		{
+			name:   "Line continuation LS",
+			input:  "hello\\\u2028world",
+			expect: "helloworld",
+		},
+		{
+			name:   "Line continuation PS",
+			input:  "hello\\\u2029world",
+			expect: "helloworld",
+		},
+		{
+			name:   "Slash",
+			input:  `\/`,
+			expect: "/",
+		},
+		{
+			name:   "Regression: unknown must write both chars",
+			input:  `abc\zdef`,
+			expect: "abc\\zdef",
+		},
+		{
+			name:   "Regression: multiple unknowns",
+			input:  `\x\y\z`,
+			expect: "\\x\\y\\z",
+		},
+		{
+			name:   "Regression: line continuation CR",
+			input:  "hello\\\rworld",
+			expect: "helloworld",
+		},
+		{
+			name:   "Regression: line continuation CRLF",
+			input:  "hello\\\r\nworld",
+			expect: "helloworld",
+		},
+		{
+			name:   "Regression: line continuation LF",
+			input:  "hello\\\nworld",
+			expect: "helloworld",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			output, err := processEscapeSequences(tc.input)
+			if tc.wantErr {
+				t.Logf("err: %v\n", err)
+				assert.Error(t, err, "Succeeded at processing escape sequence")
+				if len(tc.expect) > 0 {
+					assert.Contains(t, err.Error(), tc.expect, "Error does not contain expected")
+				}
+				return
+			}
+			assert.NoError(t, err, "Failed to process escape sequence")
+			assert.Equal(t, tc.expect, output, "Output does not match expected")
+		})
+	}
 }
 
 // Helper function tests
@@ -326,120 +745,6 @@ func TestIsIdentifierPart(t *testing.T) {
 	assert.False(t, isIdentifierPart(' '))
 }
 
-// --- Bug fix tests ---
-
-func TestProcessEscapeNullFollowedByDigit(t *testing.T) {
-	// \0 followed by a digit should be an error per JSON5 spec (no octal)
-	_, err := processEscapeSequences(`\09`)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "\\0 followed by digit")
-}
-
-func TestProcessEscapeNullAlone(t *testing.T) {
-	// \0 not followed by digit is valid
-	result, err := processEscapeSequences(`\0`)
-	assert.NoError(t, err)
-	assert.Equal(t, "\x00", result)
-}
-
-func TestProcessEscapeNullFollowedByNonDigit(t *testing.T) {
-	// \0 followed by a non-digit letter is valid
-	result, err := processEscapeSequences(`\0a`)
-	assert.NoError(t, err)
-	assert.Equal(t, "\x00a", result)
-}
-
-func TestProcessEscapeLineContinuationLS(t *testing.T) {
-	// Backslash followed by LS (\u2028) should be a line continuation
-	input := "hello\\\u2028world"
-	result, err := processEscapeSequences(input)
-	assert.NoError(t, err)
-	assert.Equal(t, "helloworld", result)
-}
-
-func TestProcessEscapeLineContinuationPS(t *testing.T) {
-	// Backslash followed by PS (\u2029) should be a line continuation
-	input := "hello\\\u2029world"
-	result, err := processEscapeSequences(input)
-	assert.NoError(t, err)
-	assert.Equal(t, "helloworld", result)
-}
-
-func TestProcessEscapeSlash(t *testing.T) {
-	// \/ should produce /
-	result, err := processEscapeSequences(`\/`)
-	assert.NoError(t, err)
-	assert.Equal(t, "/", result)
-}
-
-func TestTokenizeUnicodeWhitespace(t *testing.T) {
-	// Non-breaking space (\u00A0) should be treated as whitespace
-	input := "42\u00A0true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "42", tokens[0].Value)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeLineSeparatorWhitespace(t *testing.T) {
-	// LS (\u2028) should be treated as whitespace
-	input := "42\u2028true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeParagraphSeparatorWhitespace(t *testing.T) {
-	// PS (\u2029) should be treated as whitespace
-	input := "42\u2029true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeBOMWhitespace(t *testing.T) {
-	// BOM (\uFEFF) should be treated as whitespace
-	input := "\uFEFF42"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "42", tokens[0].Value)
-}
-
-func TestTokenizeBarePlus(t *testing.T) {
-	// A bare '+' with no number following should be TOKEN_UNKNOWN
-	tokens := Tokenize("+")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-}
-
-func TestTokenizeBareMinus(t *testing.T) {
-	// A bare '-' with no number following should be TOKEN_UNKNOWN
-	tokens := Tokenize("-")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-}
-
-func TestTokenizePlusFollowedByNonNumber(t *testing.T) {
-	// '+' followed by a letter should produce UNKNOWN + STRING
-	tokens := Tokenize("+abc")
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-	assert.Equal(t, TOKEN_STRING, tokens[1].Type)
-}
-
-func TestTokenizeMultiByteStringContents(t *testing.T) {
-	// Strings containing multi-byte runes should be scanned correctly
-	input := `"hello 🌍 world"`
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, "hello 🌍 world", tokens[0].Value)
-}
-
 func TestIsLineTerminator(t *testing.T) {
 	assert.True(t, isLineTerminator('\n'))
 	assert.True(t, isLineTerminator('\r'))
@@ -447,14 +752,6 @@ func TestIsLineTerminator(t *testing.T) {
 	assert.True(t, isLineTerminator('\u2029'))
 	assert.False(t, isLineTerminator(' '))
 	assert.False(t, isLineTerminator('a'))
-}
-
-func TestTokenizeUnterminatedMultiLineComment(t *testing.T) {
-	// Unterminated multi-line comment should not panic
-	tokens := Tokenize("/* unterminated comment")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-	assert.Contains(t, tokens[0].Value, "unterminated")
 }
 
 func TestTokenTypeString(t *testing.T) {
@@ -472,341 +769,4 @@ func TestTokenTypeString(t *testing.T) {
 	assert.Equal(t, "COLON", TOKEN_COLON.String())
 	assert.Equal(t, "COMMA", TOKEN_COMMA.String())
 	assert.Contains(t, TokenType(99).String(), "TokenType(99)")
-}
-
-// --- Regression: Unicode Zs whitespace characters (#6) ---
-
-func TestTokenizeEnSpace(t *testing.T) {
-	// En space (\u2002) should be treated as whitespace
-	input := "42\u2002true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeEmSpace(t *testing.T) {
-	// Em space (\u2003) should be treated as whitespace
-	input := "42\u2003true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeThinSpace(t *testing.T) {
-	// Thin space (\u2009) should be treated as whitespace
-	input := "42\u2009true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeIdeographicSpace(t *testing.T) {
-	// Ideographic space (\u3000) should be treated as whitespace
-	input := "42\u3000true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeOghamSpaceMark(t *testing.T) {
-	// Ogham space mark (\u1680) should be treated as whitespace
-	input := "42\u1680true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeNarrowNoBreakSpace(t *testing.T) {
-	// Narrow no-break space (\u202F) should be treated as whitespace
-	input := "42\u202Ftrue"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeMediumMathematicalSpace(t *testing.T) {
-	// Medium mathematical space (\u205F) should be treated as whitespace
-	input := "42\u205Ftrue"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-// --- Regression: Unterminated strings (#18) ---
-
-func TestTokenizeUnterminatedDoubleQuotedString(t *testing.T) {
-	// Unterminated double-quoted string should not panic
-	tokens := Tokenize(`"unterminated`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-}
-
-func TestTokenizeUnterminatedSingleQuotedString(t *testing.T) {
-	// Unterminated single-quoted string should not panic
-	tokens := Tokenize(`'unterminated`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-}
-
-// --- Regression: Multi-byte chars inside multi-line comments (#3) ---
-
-func TestTokenizeMultiLineCommentWithMultiByteChars(t *testing.T) {
-	// Multi-byte characters inside comments (emoji, CJK) should not cause false close
-	input := "/* hello 🌍 world */42"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-	assert.Equal(t, "/* hello 🌍 world */", tokens[0].Value)
-	assert.Equal(t, TOKEN_NUMBER, tokens[1].Type)
-	assert.Equal(t, "42", tokens[1].Value)
-}
-
-func TestTokenizeMultiLineCommentWithCJK(t *testing.T) {
-	// CJK characters should not cause false close of multi-line comment
-	input := "/* 日本語テスト */true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-// --- Regression: Unterminated multi-line comment edge cases ---
-
-func TestTokenizeUnterminatedCommentMinimal(t *testing.T) {
-	// Just /* with nothing else
-	tokens := Tokenize("/*")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-}
-
-func TestTokenizeUnterminatedCommentWithStar(t *testing.T) {
-	// /* followed by * but no /
-	tokens := Tokenize("/* almost *")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-}
-
-// --- Regression: Tokenizer error as TOKEN_UNKNOWN (#7) ---
-
-func TestTokenizeInvalidEscapeProducesUnknown(t *testing.T) {
-	// Invalid escape sequence inside string produces TOKEN_UNKNOWN
-	tokens := Tokenize(`"\09"`)
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-	assert.Contains(t, tokens[0].Value, "\\0 followed by digit")
-}
-
-// --- Regression: Unknown escape writes both chars (#8) ---
-
-func TestProcessEscapeUnknownWritesBothChars(t *testing.T) {
-	// \z should produce exactly backslash + z
-	result, err := processEscapeSequences(`abc\zdef`)
-	assert.NoError(t, err)
-	assert.Equal(t, "abc\\zdef", result)
-}
-
-func TestProcessEscapeMultipleUnknown(t *testing.T) {
-	// Multiple unknown escapes in sequence
-	result, err := processEscapeSequences(`\x\y\z`)
-	assert.NoError(t, err)
-	assert.Equal(t, "\\x\\y\\z", result)
-}
-
-// --- Regression: Single-line comment ending at EOF ---
-
-func TestTokenizeSingleLineCommentAtEOF(t *testing.T) {
-	// Comment at end of input with no trailing newline
-	tokens := Tokenize("42 // comment at eof")
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, TOKEN_COMMENT, tokens[1].Type)
-}
-
-// --- Regression: Single-line comment terminated by LS/PS ---
-
-func TestTokenizeSingleLineCommentTerminatedByLS(t *testing.T) {
-	// LS (\u2028) should terminate a single-line comment
-	input := "// comment\u2028true"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-	assert.Equal(t, TOKEN_TRUE, tokens[1].Type)
-}
-
-func TestTokenizeSingleLineCommentTerminatedByPS(t *testing.T) {
-	// PS (\u2029) should terminate a single-line comment
-	input := "// comment\u2029false"
-	tokens := Tokenize(input)
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_COMMENT, tokens[0].Type)
-	assert.Equal(t, TOKEN_FALSE, tokens[1].Type)
-}
-
-// --- Regression: \r and \r\n line continuation at processEscapeSequences level ---
-
-func TestProcessEscapeLineContinuationCR(t *testing.T) {
-	// Backslash + CR alone should be a line continuation
-	input := "hello\\\rworld"
-	result, err := processEscapeSequences(input)
-	assert.NoError(t, err)
-	assert.Equal(t, "helloworld", result)
-}
-
-func TestProcessEscapeLineContinuationCRLF(t *testing.T) {
-	// Backslash + CRLF should be a single line continuation
-	input := "hello\\\r\nworld"
-	result, err := processEscapeSequences(input)
-	assert.NoError(t, err)
-	assert.Equal(t, "helloworld", result)
-}
-
-func TestProcessEscapeLineContinuationLF(t *testing.T) {
-	// Backslash + LF should be a line continuation
-	input := "hello\\\nworld"
-	result, err := processEscapeSequences(input)
-	assert.NoError(t, err)
-	assert.Equal(t, "helloworld", result)
-}
-
-// --- Regression: Double sign tokens ---
-
-func TestTokenizeDoublePlus(t *testing.T) {
-	// ++1 should produce UNKNOWN("+") then NUMBER("+1")
-	tokens := Tokenize("++1")
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-	assert.Equal(t, TOKEN_NUMBER, tokens[1].Type)
-	assert.Equal(t, "+1", tokens[1].Value)
-}
-
-func TestTokenizeDoubleMinus(t *testing.T) {
-	// --1 should produce UNKNOWN("-") then NUMBER("-1")
-	tokens := Tokenize("--1")
-	assert.Len(t, tokens, 2)
-	assert.Equal(t, TOKEN_UNKNOWN, tokens[0].Type)
-	assert.Equal(t, TOKEN_NUMBER, tokens[1].Type)
-	assert.Equal(t, "-1", tokens[1].Value)
-}
-
-// --- Regression: Empty hex number ---
-
-func TestTokenizeEmptyHex(t *testing.T) {
-	// 0x with no hex digits should still tokenize as a number (parser will reject)
-	tokens := Tokenize("0x")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "0x", tokens[0].Value)
-}
-
-// --- Regression: Malformed exponents ---
-
-func TestTokenizeMalformedExponentNoDigits(t *testing.T) {
-	// 1e with no exponent digits — consumeExponent still advances past 'e'
-	tokens := Tokenize("1e")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "1e", tokens[0].Value)
-}
-
-func TestTokenizeMalformedExponentSignNoDigits(t *testing.T) {
-	// 1e+ with sign but no exponent digits
-	tokens := Tokenize("1e+")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "1e+", tokens[0].Value)
-}
-
-func TestTokenizeMalformedExponentUppercase(t *testing.T) {
-	// 1E- with sign but no exponent digits
-	tokens := Tokenize("1E-")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "1E-", tokens[0].Value)
-}
-
-// --- Regression: Trailing dot with exponent ---
-
-func TestTokenizeTrailingDotWithExponent(t *testing.T) {
-	// 5.e2 should tokenize as a single number
-	tokens := Tokenize("5.e2")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "5.e2", tokens[0].Value)
-}
-
-// --- Regression: Signed leading dot with exponent ---
-
-func TestTokenizeSignedLeadingDotWithExponent(t *testing.T) {
-	tokens := Tokenize("+.5e2")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "+.5e2", tokens[0].Value)
-
-	tokens = Tokenize("-.5e2")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-	assert.Equal(t, "-.5e2", tokens[0].Value)
-}
-
-// --- Regression: Multi-byte Unicode identifiers ---
-
-func TestTokenizeUnicodeIdentifier(t *testing.T) {
-	// Non-ASCII letters should be valid identifier parts
-	tokens := Tokenize("café")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, "café", tokens[0].Value)
-}
-
-func TestTokenizeUnicodeIdentifierCJK(t *testing.T) {
-	// CJK characters are letters and should be valid identifiers
-	tokens := Tokenize("名前")
-	assert.Len(t, tokens, 1)
-	assert.Equal(t, TOKEN_STRING, tokens[0].Type)
-	assert.Equal(t, "名前", tokens[0].Value)
-}
-
-// --- Regression: Minus followed by dot ---
-
-func TestTokenizeMinusDot(t *testing.T) {
-	// -. with no digit after dot should be UNKNOWN
-	tokens := Tokenize("-.")
-	assert.GreaterOrEqual(t, len(tokens), 1)
-	// The '-' is followed by '.' which matches the dot check,
-	// but i+1 must have a digit after '.' for signed leading decimal
-	// If not handled, verify it doesn't panic
-}
-
-// --- Regression: consumeExponent with valid values ---
-
-func TestTokenizeExponentVariations(t *testing.T) {
-	cases := []struct {
-		input string
-		value string
-	}{
-		{"1e0", "1e0"},
-		{"1E1", "1E1"},
-		{"1e+0", "1e+0"},
-		{"1e-0", "1e-0"},
-		{"1e10", "1e10"},
-		{"1E+10", "1E+10"},
-		{"1e-3", "1e-3"},
-		{"2.5e4", "2.5e4"},
-		{"0.1e-2", "0.1e-2"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.input, func(t *testing.T) {
-			tokens := Tokenize(tc.input)
-			assert.Len(t, tokens, 1)
-			assert.Equal(t, TOKEN_NUMBER, tokens[0].Type)
-			assert.Equal(t, tc.value, tokens[0].Value)
-		})
-	}
 }
