@@ -9,6 +9,9 @@ This project uses [semantic versions](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] 2026-12-31
+
+Adopt stdlib interfaces
 
 ## [0.1.0] 2026-12-26
 
