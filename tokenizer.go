@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 )
 
-// TokenType represents different types of JSON5 tokens
+// TokenType represents different types of JSON5 tokens.
 type TokenType int
 
 const (
@@ -28,7 +28,7 @@ const (
 	TOKEN_UNKNOWN                   // unknown
 )
 
-// Token represents a JSON5 token with its type and value
+// Token represents a JSON5 token with its type and value.
 type Token struct {
 	Type  TokenType
 	Value string
@@ -92,22 +92,22 @@ func isLineTerminator(ch rune) bool {
 	return ch == '\n' || ch == '\r' || ch == '\u2028' || ch == '\u2029'
 }
 
-// isDigit checks if a character is a digit
+// isDigit checks if a character is a digit.
 func isDigit(ch rune) bool {
 	return '0' <= ch && ch <= '9'
 }
 
-// isHexDigit checks if a character is a valid hexadecimal digit
+// isHexDigit checks if a character is a valid hexadecimal digit.
 func isHexDigit(ch rune) bool {
 	return ('0' <= ch && ch <= '9') || ('a' <= ch && ch <= 'f') || ('A' <= ch && ch <= 'F')
 }
 
-// isIdentifierStart checks if a character can be the start of an unquoted key
+// isIdentifierStart checks if a character can be the start of an unquoted key.
 func isIdentifierStart(ch rune) bool {
 	return unicode.IsLetter(ch) || ch == '_' || ch == '$'
 }
 
-// isIdentifierPart checks if a character can be part of an unquoted key
+// isIdentifierPart checks if a character can be part of an unquoted key.
 func isIdentifierPart(ch rune) bool {
 	return unicode.IsLetter(ch) || unicode.IsDigit(ch) || ch == '_' || ch == '$'
 }
@@ -239,9 +239,7 @@ func parseUnicodeEscape(runes []rune, pos int) (rune, int, error) {
 			return 0, 0, errors.New("invalid Unicode escape: incomplete \\u or \\U sequence")
 		}
 		hex := string(runes[start:i])
-		if strings.HasPrefix(hex, "0x") {
-			hex = hex[2:]
-		}
+		hex = strings.TrimPrefix(hex, "0x")
 		codePoint, err := strconv.ParseInt(hex, 16, 32)
 		if err != nil || !utf8.ValidRune(rune(codePoint)) {
 			return 0, 0, fmt.Errorf("invalid Unicode escape: \\%c{%s}", marker, hex)

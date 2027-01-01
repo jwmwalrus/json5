@@ -62,7 +62,7 @@ func parseJSON5(json5 []byte) (any, error) {
 	return v, nil
 }
 
-// parseObject parses the tokens as a JSON5 object and returns a map[string]interface{}
+// parseObject parses the tokens as a JSON5 object and returns a map[string]interface{}.
 func parseObject(tokens []Token, i *int, tokenLen int) (map[string]any, error) {
 	result := make(map[string]any)
 
@@ -134,7 +134,7 @@ func parseObjectKey(token Token) (string, error) {
 	return "", fmt.Errorf("expected a string for key but found '%s'", token.Value)
 }
 
-// parseArray parses the tokens as a JSON5 array and returns a []interface{}
+// parseArray parses the tokens as a JSON5 array and returns a []interface{}.
 func parseArray(tokens []Token, i *int, tokenLen int) ([]any, error) {
 	var result []any
 
@@ -169,7 +169,7 @@ func parseArray(tokens []Token, i *int, tokenLen int) ([]any, error) {
 	return result, nil
 }
 
-// parseValue parses a value (string, number, boolean, null, object, or array)
+// parseValue parses a value (string, number, boolean, null, object, or array).
 func parseValue(tokens []Token, i *int, tokenLen int) (any, error) {
 	if *i >= tokenLen {
 		return nil, errors.New("unexpected end of input")

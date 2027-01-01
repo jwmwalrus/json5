@@ -22,12 +22,19 @@ func NewEncoder(w io.Writer) *Encoder {
 // Encode currently supports the same value types as [Marshal]:
 // nil, bool, numeric types, string, []any, and map[string]any.
 func (enc *Encoder) Encode(v any) error {
+	if enc.err != nil {
+		return enc.err
+	}
+
 	bv, err := marshalValue(v, enc.indent, 0)
 	if err != nil {
 		return err
 	}
 
 	_, err = enc.w.Write(applyPrefix(bv, enc.prefix))
+	if err != nil {
+		enc.err = err
+	}
 	return err
 }
 

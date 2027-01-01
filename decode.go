@@ -129,5 +129,8 @@ func (dec *Decoder) Decode(v any) error {
 
 func (dec *Decoder) readValue() (err error) {
 	dec.buf, err = io.ReadAll(dec.r)
+	if err != nil {
+		dec.err = err
+	}
 	return
 }
