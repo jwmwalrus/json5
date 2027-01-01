@@ -9,6 +9,10 @@ This project uses [semantic versions](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] 2026-12-31
+
+Use reflection to marshal value
+
 ## [0.2.0] 2026-12-31
 
 Adopt stdlib interfaces
