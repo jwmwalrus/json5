@@ -1,6 +1,8 @@
 package json5
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -23,20 +25,22 @@ func MarshalIndent(value any, prefix, indent string) ([]byte, error) {
 	return applyPrefix(bv, prefix), nil
 }
 
-// marshalValue recursively converts a Go value into a JSON5 string
+// marshalValue recursively converts a Go value into a JSON5 string.
 func marshalValue(value any, indent string, depth int) ([]byte, error) {
-	switch v := value.(type) {
-	case nil:
+	switch rv := reflect.ValueOf(value); rv.Kind() {
+	case reflect.Invalid:
 		return []byte(`null`), nil
-	case bool:
-		if v {
+	case reflect.Bool:
+		if rv.Bool() {
 			return []byte(`true`), nil
 		}
 		return []byte(`false`), nil
-	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
-		return []byte(fmt.Sprintf("%v", v)), nil
-	case float32:
-		f := float64(v)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return []byte(fmt.Sprintf("%v", rv.Int())), nil
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return []byte(fmt.Sprintf("%v", rv.Uint())), nil
+	case reflect.Float32, reflect.Float64:
+		f := rv.Float()
 		if math.IsInf(f, 1) {
 			return []byte(`Infinity`), nil
 		} else if math.IsInf(f, -1) {
@@ -44,25 +48,29 @@ func marshalValue(value any, indent string, depth int) ([]byte, error) {
 		} else if math.IsNaN(f) {
 			return []byte(`NaN`), nil
 		}
-		return []byte(fmt.Sprintf("%v", v)), nil
-	case float64:
-		if math.IsInf(v, 1) {
-			return []byte(`Infinity`), nil
-		} else if math.IsInf(v, -1) {
-			return []byte(`-Infinity`), nil
-		} else if math.IsNaN(v) {
-			return []byte(`NaN`), nil
+		return []byte(fmt.Sprintf("%v", f)), nil
+	case reflect.String:
+		return marshalString(rv.String()), nil
+	case reflect.Slice:
+		if rv.IsNil() {
+			return []byte(`null`), nil
 		}
-		return []byte(fmt.Sprintf("%v", v)), nil
-	case string:
-		return marshalString(v), nil
-	case []any:
-		return marshalArray(v, indent, depth)
-	case map[string]any:
-		return marshalObject(v, indent, depth)
+		return marshalArray(rv, indent, depth)
+	case reflect.Map:
+		if rv.IsNil() {
+			return []byte(`null`), nil
+		}
+		return marshalMap(rv, indent, depth)
+	case reflect.Interface, reflect.Pointer:
+		if rv.IsNil() {
+			return []byte(`null`), nil
+		}
+		return marshalValue(rv.Elem().Interface(), indent, depth)
+	case reflect.Struct:
+		return marshalStruct(&rv, indent, depth)
 	default:
-		// Handle other types if needed (custom types, etc.)
-		return []byte(``), fmt.Errorf("unsupported type: %v", reflect.TypeOf(value))
+		// Unhandled types
+		return []byte(``), fmt.Errorf("unsupported type: %v", rv.Type())
 	}
 }
 
@@ -70,124 +78,204 @@ func marshalValue(value any, indent string, depth int) ([]byte, error) {
 // Escapes backslash, double quote, and all JSON5 control characters:
 // \n, \r, \t, \b, \f, \v, and \0 (null byte).
 func marshalString(s string) []byte {
-	var sb strings.Builder
-	sb.WriteByte('"')
+	var buf bytes.Buffer
+	buf.WriteRune('"')
 	for _, r := range s {
 		switch r {
 		case '\\':
-			sb.WriteString("\\\\")
+			buf.WriteString("\\\\")
 		case '"':
-			sb.WriteString("\\\"")
+			buf.WriteString("\\\"")
 		case '\n':
-			sb.WriteString("\\n")
+			buf.WriteString("\\n")
 		case '\r':
-			sb.WriteString("\\r")
+			buf.WriteString("\\r")
 		case '\t':
-			sb.WriteString("\\t")
+			buf.WriteString("\\t")
 		case '\b':
-			sb.WriteString("\\b")
+			buf.WriteString("\\b")
 		case '\f':
-			sb.WriteString("\\f")
+			buf.WriteString("\\f")
 		case '\v':
-			sb.WriteString("\\v")
+			buf.WriteString("\\v")
 		case 0:
-			sb.WriteString("\\0")
+			buf.WriteString("\\0")
 		default:
-			sb.WriteRune(r)
+			buf.WriteRune(r)
 		}
 	}
-	sb.WriteByte('"')
-	return []byte(sb.String())
+	buf.WriteRune('"')
+	return buf.Bytes()
 }
 
-// marshalArray handles slices of interface{} and converts them into JSON5 arrays
-func marshalArray(array []any, indent string, depth int) ([]byte, error) {
-	if len(array) == 0 {
+// marshalArray handles slices of interface{} and converts them into JSON5 arrays.
+func marshalArray(rv reflect.Value, indent string, depth int) ([]byte, error) {
+	if rv.Len() == 0 {
 		return []byte(`[]`), nil
 	}
 
-	var sb strings.Builder
+	var buf bytes.Buffer
 	compact := indent == ""
-	sb.WriteString("[")
+	buf.WriteRune('[')
 
-	for i, item := range array {
-		itemBytes, err := marshalValue(item, indent, depth+1)
-		if err != nil {
-			return []byte(``), err
+	for i := range rv.Len() {
+		item := rv.Index(i)
+		var itemBytes []byte
+		if item.Kind() != reflect.Invalid {
+			var err error
+			itemBytes, err = marshalValue(item.Interface(), indent, depth+1)
+			if err != nil {
+				return []byte(``), err
+			}
+		} else {
+			itemBytes = []byte("null")
 		}
 
 		if compact {
 			if i > 0 {
-				sb.WriteString(", ")
+				buf.WriteString(", ")
 			}
-			sb.WriteString(string(itemBytes))
+			buf.WriteString(string(itemBytes))
 		} else {
-			sb.WriteString("\n")
-			sb.WriteString(strings.Repeat(indent, depth+1))
-			sb.WriteString(string(itemBytes))
-			sb.WriteString(",")
+			buf.WriteRune('\n')
+			buf.WriteString(strings.Repeat(indent, depth+1))
+			buf.WriteString(string(itemBytes))
+			buf.WriteRune(',')
 		}
 	}
 
 	if !compact {
-		sb.WriteString("\n")
-		sb.WriteString(strings.Repeat(indent, depth))
+		buf.WriteRune('\n')
+		buf.WriteString(strings.Repeat(indent, depth))
 	}
-	sb.WriteString("]")
-	return []byte(sb.String()), nil
+	buf.WriteRune(']')
+	return buf.Bytes(), nil
 }
 
-// marshalObject handles maps and converts them into JSON5 objects
-func marshalObject(obj map[string]any, indent string, depth int) ([]byte, error) {
-	if len(obj) == 0 {
+// marshalMap handles maps and converts them into JSON5 objects.
+func marshalMap(rv reflect.Value, indent string, depth int) ([]byte, error) {
+	if rv.Len() == 0 {
 		return []byte(`{}`), nil
 	}
 
-	var sb strings.Builder
+	var buf bytes.Buffer
 	compact := indent == ""
-	sb.WriteString("{")
+	buf.WriteRune('{')
 
-	keys := make([]string, 0, len(obj))
-	for key := range obj {
-		keys = append(keys, key)
+	keys := rv.MapKeys()
+	for i := range keys {
+		if keys[i].Kind() != reflect.String {
+			return []byte(``), errors.New("non-string map key(s) are unsupported")
+		}
 	}
-	sort.Strings(keys)
+
+	sort.Slice(keys, func(i, j int) bool {
+		return keys[i].String() < keys[j].String()
+	})
 
 	for i, key := range keys {
-		value := obj[key]
+		value := rv.MapIndex(key)
+		keyStr := marshalKey(key.String())
+
+		var valueBytes []byte
+		if value.Kind() != reflect.Invalid {
+			var err error
+			valueBytes, err = marshalValue(value.Interface(), indent, depth+1)
+			if err != nil {
+				return []byte(``), err
+			}
+		} else {
+			valueBytes = []byte("null")
+		}
+
+		if compact {
+			if i > 0 {
+				buf.WriteString(", ")
+			}
+			buf.WriteString(keyStr)
+			buf.WriteString(": ")
+			buf.WriteString(string(valueBytes))
+		} else {
+			buf.WriteRune('\n')
+			buf.WriteString(strings.Repeat(indent, depth+1))
+			buf.WriteString(keyStr)
+			buf.WriteString(": ")
+			buf.WriteString(string(valueBytes))
+			buf.WriteRune(',')
+		}
+	}
+
+	if !compact {
+		buf.WriteRune('\n')
+		buf.WriteString(strings.Repeat(indent, depth))
+	}
+	buf.WriteRune('}')
+	return buf.Bytes(), nil
+}
+
+// marshalStruct handles structs and converts them into JSON5 objects.
+func marshalStruct(rv *reflect.Value, indent string, depth int) ([]byte, error) {
+	if rv.NumField() == 0 {
+		return []byte(`{}`), nil
+	}
+
+	var buf bytes.Buffer
+	compact := indent == ""
+	buf.WriteRune('{')
+
+	i := -1
+	for field, value := range rv.Fields() {
+		if !field.IsExported() {
+			continue
+		}
+
+		var tags []string
+		tagStr := field.Tag.Get("json")
+		if tagStr != "" {
+			tags = strings.Split(tagStr, ",")
+		} else {
+			tags = []string{field.Name}
+		}
+
+		key := tags[0]
+		if len(tags) == 1 && key == "-" {
+			continue
+		}
+
+		i++
 		keyStr := marshalKey(key)
 
-		valueBytes, err := marshalValue(value, indent, depth+1)
+		valueBytes, err := marshalValue(value.Interface(), indent, depth+1)
 		if err != nil {
 			return []byte(``), err
 		}
 
 		if compact {
 			if i > 0 {
-				sb.WriteString(", ")
+				buf.WriteString(", ")
 			}
-			sb.WriteString(keyStr)
-			sb.WriteString(": ")
-			sb.WriteString(string(valueBytes))
+			buf.WriteString(keyStr)
+			buf.WriteString(": ")
+			buf.WriteString(string(valueBytes))
 		} else {
-			sb.WriteString("\n")
-			sb.WriteString(strings.Repeat(indent, depth+1))
-			sb.WriteString(keyStr)
-			sb.WriteString(": ")
-			sb.WriteString(string(valueBytes))
-			sb.WriteString(",")
+			buf.WriteRune('\n')
+			buf.WriteString(strings.Repeat(indent, depth+1))
+			buf.WriteString(keyStr)
+			buf.WriteString(": ")
+			buf.WriteString(string(valueBytes))
+			buf.WriteRune(',')
 		}
 	}
 
 	if !compact {
-		sb.WriteString("\n")
-		sb.WriteString(strings.Repeat(indent, depth))
+		buf.WriteRune('\n')
+		buf.WriteString(strings.Repeat(indent, depth))
 	}
-	sb.WriteString("}")
-	return []byte(sb.String()), nil
+	buf.WriteRune('}')
+	return buf.Bytes(), nil
 }
 
-// marshalKey checks if a key can be unquoted in JSON5 (simple identifier) or must be quoted
+// marshalKey checks if a key can be unquoted in JSON5 (simple identifier) or must be quoted.
 func marshalKey(key string) string {
 	// Check if the key can be unquoted (simple identifier rules for JSON5)
 	if isSimpleIdentifier(key) {
@@ -197,6 +285,7 @@ func marshalKey(key string) string {
 	return strconv.Quote(key)
 }
 
+// applyPrefix preppends the prefix to evey line in the JSON5 output.
 func applyPrefix(bv []byte, prefix string) []byte {
 	if prefix == "" {
 		return bv
@@ -242,7 +331,7 @@ func joinLines(lines []string) string {
 	return string(buf)
 }
 
-// isSimpleIdentifier checks if a string qualifies as a simple identifier (unquoted in JSON5)
+// isSimpleIdentifier checks if a string qualifies as a simple identifier (unquoted in JSON5).
 func isSimpleIdentifier(key string) bool {
 	if len(key) == 0 {
 		return false

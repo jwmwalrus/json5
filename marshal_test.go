@@ -290,7 +290,7 @@ func TestMarshal(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "Object",
+			name: "Map",
 			v: map[string]any{
 				"name": "John Doe",
 				"age":  42,
@@ -306,7 +306,7 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
-			name: "Object empty",
+			name: "Empty map",
 			v:    map[string]any{},
 			assertExpected: func(t *testing.T, v any) {
 				bv, ok := v.([]byte)
@@ -315,7 +315,7 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
-			name: "Object nested error",
+			name: "Nested map error",
 			v:    map[string]any{"bad": make(chan int)},
 			assertExpected: func(t *testing.T, v any) {
 				t.Logf("err: %v\n", v)
@@ -326,7 +326,7 @@ func TestMarshal(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "Complex Object",
+			name: "Complex map",
 			v: map[string]any{
 				"simpleKey": "value",
 				"complex key": map[string]any{
@@ -340,7 +340,7 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
-			name: "Indent",
+			name: "Indent map",
 			v: map[string]any{
 				"name": "Alice",
 				"pets": []any{"cat", "dog"},
@@ -353,7 +353,7 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
-			name: "Indent nested",
+			name: "Indent nested map",
 			v: map[string]any{
 				"outer": map[string]any{
 					"inner": "value",
@@ -367,8 +367,111 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
+			name: "Struct",
+			v: struct {
+				Name    string `json:"name"`
+				Age     int    `json:"age"`
+				Address struct {
+					City    string `json:"city"`
+					ZipCode int    `json:"zipcode"`
+				} `json:"address"`
+			}{
+				Name: "John Doe",
+				Age:  42,
+				Address: struct {
+					City    string `json:"city"`
+					ZipCode int    `json:"zipcode"`
+				}{
+					City:    "New York",
+					ZipCode: 10001,
+				},
+			},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, `{name: "John Doe", age: 42, address: {city: "New York", zipcode: 10001}}`, string(bv))
+			},
+		},
+		{
+			name: "Empty struct",
+			v:    struct{}{},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, `{}`, string(bv))
+			},
+		},
+		{
+			name: "Nested struct error",
+			v: struct {
+				Bad chan int `json:"bad"`
+			}{Bad: make(chan int)},
+			assertExpected: func(t *testing.T, v any) {
+				t.Logf("err: %v\n", v)
+				err, ok := v.(error)
+				assert.True(t, ok)
+				assert.Contains(t, err.Error(), "unsupported type")
+			},
+			wantErr: true,
+		},
+		{
+			name: "Complex struct",
+			v: struct {
+				SimpleKey  string `json:"simpleKey"`
+				ComplexKey struct {
+					NestedKey string `json:"nestedKey"`
+				} `json:"complex key"`
+			}{
+				SimpleKey: "value",
+				ComplexKey: struct {
+					NestedKey string `json:"nestedKey"`
+				}{
+					NestedKey: "nestedValue",
+				},
+			},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, `{simpleKey: "value", "complex key": {nestedKey: "nestedValue"}}`, string(bv))
+			},
+		},
+		{
+			name: "Indent struct",
+			v: struct {
+				Name string   `json:"name"`
+				Pets []string `json:"pets"`
+			}{
+				Name: "Alice",
+				Pets: []string{"cat", "dog"},
+			},
+			indent: []string{"", "  "},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, "{\n  name: \"Alice\",\n  pets: [\n    \"cat\",\n    \"dog\",\n  ],\n}", string(bv))
+			},
+		},
+		{
+			name: "Indent nested struct",
+			v: struct {
+				Outer struct {
+					Inner string `json:"inner"`
+				} `json:"outer"`
+			}{
+				Outer: struct {
+					Inner string `json:"inner"`
+				}{Inner: "value"},
+			},
+			indent: []string{"", "\t"},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, "{\n\touter: {\n\t\tinner: \"value\",\n\t},\n}", string(bv))
+			},
+		},
+		{
 			name:   "Indent array trailing commas",
-			v:      []any{"a", "b"},
+			v:      []string{"a", "b"},
 			indent: []string{"", "  "},
 			assertExpected: func(t *testing.T, v any) {
 				bv, ok := v.([]byte)
@@ -377,7 +480,7 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
-			name:   "Indent object trailing commas",
+			name:   "Indent map trailing commas",
 			v:      map[string]any{"z": 1},
 			indent: []string{"", "  "},
 			assertExpected: func(t *testing.T, v any) {
@@ -387,8 +490,20 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
+			name: "Indent struct trailing commas",
+			v: struct {
+				Z int `json:"z"`
+			}{Z: 1},
+			indent: []string{"", "  "},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, "{\n  z: 1,\n}", string(bv))
+			},
+		},
+		{
 			name: "Compact array no trailing comma",
-			v:    []any{1, 2},
+			v:    []int{1, 2},
 			assertExpected: func(t *testing.T, v any) {
 				bv, ok := v.([]byte)
 				assert.True(t, ok)
@@ -396,7 +511,7 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
-			name: "Compact object no trailing comma",
+			name: "Compact map no trailing comma",
 			v:    map[string]any{"a": 1},
 			assertExpected: func(t *testing.T, v any) {
 				bv, ok := v.([]byte)
@@ -404,6 +519,55 @@ func TestMarshal(t *testing.T) {
 				assert.Equal(t, "{a: 1}", string(bv))
 			},
 		},
+		{
+			name: "Compact struct no trailing comma",
+			v: struct {
+				A int `json:"a"`
+			}{A: 1},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, "{a: 1}", string(bv))
+			},
+		},
+		{
+			name: "Map value type",
+			v:    map[string]int{"a": 1, "b": 2, "c": 3},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, `{a: 1, b: 2, c: 3}`, string(bv))
+			},
+		},
+		{
+			name: "Pointer struct",
+			v: &struct {
+				Name    string `json:"name"`
+				Age     int    `json:"age"`
+				City    string `json:"city"`
+				Country string `json:"country"`
+			}{Name: "Alice", Age: 30, City: "New York", Country: "USA"},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, `{name: "Alice", age: 30, city: "New York", country: "USA"}`, string(bv))
+			},
+		},
+		{
+			name: "Untagged struct",
+			v: &struct {
+				Name    string
+				Age     int
+				City    string
+				Country string
+			}{Name: "Alice", Age: 30, City: "New York", Country: "USA"},
+			assertExpected: func(t *testing.T, v any) {
+				bv, ok := v.([]byte)
+				assert.True(t, ok)
+				assert.Equal(t, `{Name: "Alice", Age: 30, City: "New York", Country: "USA"}`, string(bv))
+			},
+		},
+
 		{
 			name: "Key identifiers, dollar sign key",
 			v:    map[string]any{"$key": 1},
@@ -513,7 +677,7 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
-			name: "Regression: compact object",
+			name: "Regression: compact map",
 			v:    map[string]any{"a": 1, "b": 2},
 			assertExpected: func(t *testing.T, v any) {
 				bv, ok := v.([]byte)
@@ -522,7 +686,7 @@ func TestMarshal(t *testing.T) {
 			},
 		},
 		{
-			name:   "Regression: indent object",
+			name:   "Regression: indent map",
 			v:      map[string]any{"a": 1, "b": 2},
 			indent: []string{"", "  "},
 			assertExpected: func(t *testing.T, v any) {
@@ -535,7 +699,7 @@ func TestMarshal(t *testing.T) {
 		},
 		{
 			name: "Regression: compact array",
-			v:    []any{1, 2, 3},
+			v:    []int{1, 2, 3},
 			assertExpected: func(t *testing.T, v any) {
 				bv, ok := v.([]byte)
 				assert.True(t, ok)
@@ -546,7 +710,7 @@ func TestMarshal(t *testing.T) {
 		},
 		{
 			name:   "Regression: indent array",
-			v:      []any{1, 2, 3},
+			v:      []int{1, 2, 3},
 			indent: []string{"", "\t"},
 			assertExpected: func(t *testing.T, v any) {
 				bv, ok := v.([]byte)

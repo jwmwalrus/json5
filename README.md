@@ -63,13 +63,30 @@ err := dec.Decode(&cfg)
 ### Marshal / MarshalIndent
 
 ```go
-data := map[string]any{"name": "Alice", "active": true}
+m := map[string]any{"name": "Alice", "active": true}
 
-bv, err := json5.Marshal(data)
+// Compact:
+
+bv, err := json5.Marshal(m)
 // bv == []byte(`{active: true, name: "Alice"}`)
 
-bv, err = json5.MarshalIndent(data, "", "  ")
+// Indented:
+
+bv, err = json5.MarshalIndent(m, "", "  ")
 // bv == []byte("{\n  active: true,\n  name: \"Alice\",\n}")
+
+// Struct:
+
+s := struct{
+    Name string `json:"name"`
+    Active bool `json:"active"`
+}{
+    Name: "Alice",
+    Active: true,
+}
+
+bv, err = json5.Marshal(s)
+// bv == []byte(`{name: "Alice", active: true}`)
 ```
 
 ### Encoder
@@ -77,11 +94,14 @@ bv, err = json5.MarshalIndent(data, "", "  ")
 ```go
 data := map[string]any{"name": "Alice", "active": true}
 
+// Compact:
+
 var buf bytes.Buffer
 enc := json5.NewEncoder(&buf)
 err := enc.Encode(data)
 // buf.String() == `{active: true, name: "Alice"}`
 
+// Indented:
 
 var bufInd bytes.Buffer
 encInd := json5.NewEncoder(&bufInd)
